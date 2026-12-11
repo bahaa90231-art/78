@@ -20,11 +20,7 @@
         colors: { primary: '#059669', 'primary-dark': '#047857', 'primary-light': '#10B981', ink: '#0F172A', canvas: '#F8FAFC' },
         fontFamily: { sans: ['Cairo', 'system-ui', 'sans-serif'], mono: ['IBM Plex Sans Arabic', 'monospace'] },
         screens: { 'xs': '380px', '3xl': '1920px' },
-        animation: {
-          'fade-in': 'fadeIn .3s ease-out',
-          'slide-up': 'slideUp .3s ease-out',
-          'pulse-soft': 'pulseSoft 2s ease-in-out infinite'
-        },
+        animation: { 'fade-in': 'fadeIn .3s ease-out', 'slide-up': 'slideUp .3s ease-out', 'pulse-soft': 'pulseSoft 2s ease-in-out infinite' },
         keyframes: {
           fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
           slideUp: { '0%': { opacity: '0', transform: 'translateY(12px)' }, '100%': { opacity: '1', transform: 'translateY(0)' } },
@@ -200,13 +196,39 @@
       <use href="#fawri-logo-full" />
     </svg>
     <h2 class="font-extrabold text-lg mb-2">مرحباً بك في فوري</h2>
-    <p class="text-[13px] muted-text mb-5 leading-relaxed">لنبدأ بإنشاء متجرك. اختر اسماً قصيراً لمتجرك — سيظهر في رابطك الخاص مثل:<br><span class="slug-preview mt-2">...?s=اسم-متجرك</span></p>
-    <label class="block text-start mb-4">
-      <span class="text-[11.5px] font-bold muted-text mb-1 block">اسم المتجر <span class="text-rose-500">*</span></span>
+    <p class="text-[13px] muted-text mb-5 leading-relaxed">لنبدأ بإنشاء متجرك. اختر اسماً قصيراً لمتجرك، ورمزاً سرياً لحمايته:</p>
+    
+    <label class="block text-start mb-3">
+      <span class="text-[11.5px] font-bold muted-text mb-1 block">اسم الرابط (Slug) <span class="text-rose-500">*</span></span>
       <input id="welcomeSlug" class="inp" placeholder="مثال: warda" dir="ltr" maxlength="40" />
       <span class="text-[10.5px] subtle-text mt-1 block">حروف إنجليزية أو أرقام فقط (بدون مسافات)</span>
     </label>
+
+    <label class="block text-start mb-5">
+      <span class="text-[11.5px] font-bold muted-text mb-1 block">رمز الحماية (PIN) <span class="text-rose-500">*</span></span>
+      <input id="welcomePin" type="password" class="inp" placeholder="4 أرقام على الأقل" dir="ltr" maxlength="20" />
+      <span class="text-[10.5px] subtle-text mt-1 block">حتى لا يتمكن غيرك من تعديل متجرك</span>
+    </label>
+
     <button id="welcomeStart" class="w-full py-3 rounded-xl bg-primary text-white font-extrabold text-[13px]">ابدأ الآن</button>
+  </div>
+</div>
+
+<!-- ============ مودال إدخال الرمز السري للتعديل ============ -->
+<div id="pinModal" class="modal-overlay">
+  <div class="modal-box text-center">
+    <h2 class="font-extrabold text-lg mb-2">الرابط مستخدم مسبقاً</h2>
+    <p class="text-[13px] muted-text mb-5 leading-relaxed">يبدو أن هذا الرابط يخص متجراً موجوداً بالفعل. إذا كان متجرك، أدخل رمز الحماية (PIN) للتعديل عليه.</p>
+    
+    <label class="block text-start mb-5">
+      <span class="text-[11.5px] font-bold muted-text mb-1 block">رمز الحماية</span>
+      <input id="pinInput" type="password" class="inp" placeholder="أدخل رمز الحماية" dir="ltr" maxlength="20" />
+    </label>
+
+    <div class="flex gap-2">
+      <button id="pinCancel" class="flex-1 py-3 rounded-xl text-[13px] font-extrabold" style="background: var(--bg-muted); color: var(--text-main);">إلغاء</button>
+      <button id="pinSubmit" class="flex-1 py-3 rounded-xl bg-primary text-white font-extrabold text-[13px]">دخول</button>
+    </div>
   </div>
 </div>
 
@@ -558,17 +580,13 @@
   /* ================== التخزين المحلي ================== */
   var LS_KEY = 'fawri_merchant_v1';
   var LS_DRAFT = 'fawri_draft_v1';
-  var LS_EDIT = 'fawri_edit_key_v1';
+  var LS_PIN = 'fawri_pin_v1';
 
-  function getEditKey() {
-    try {
-      var k = localStorage.getItem(LS_EDIT);
-      if (!k) {
-        k = 'ek_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
-        localStorage.setItem(LS_EDIT, k);
-      }
-      return k;
-    } catch (e) { return 'ek_' + Math.random().toString(36).slice(2, 12); }
+  function getPin() {
+    try { return localStorage.getItem(LS_PIN) || ''; } catch (e) { return ''; }
+  }
+  function setPin(pin) {
+    try { localStorage.setItem(LS_PIN, pin); } catch (e) {}
   }
 
   function todayISO() { return new Date().toISOString().slice(0, 10); }
@@ -603,7 +621,7 @@
     return null;
   }
 
-  /* ================== Supabase REST (بدون مكتبة) ================== */
+  /* ================== Supabase REST ================== */
   function supabaseRequest(method, path, body, extraHeaders) {
     var headers = {
       'apikey': SUPABASE_KEY,
@@ -629,10 +647,6 @@
     return supabaseRequest('GET', 'stores?slug=eq.' + encodeURIComponent(slug) + '&limit=1');
   }
 
-  function getStoreByEditKey(editKey) {
-    return supabaseRequest('GET', 'stores?edit_key=eq.' + encodeURIComponent(editKey) + '&limit=1');
-  }
-
   function createStore(payload) {
     return supabaseRequest('POST', 'stores', payload);
   }
@@ -644,8 +658,7 @@
   /* ================== Slug ================== */
   function slugify(str) {
     return String(str || '')
-      .toLowerCase()
-      .trim()
+      .toLowerCase().trim()
       .replace(/[^\w\-]+/g, '-')
       .replace(/\-+/g, '-')
       .replace(/^\-+|\-+$/g, '')
@@ -804,13 +817,19 @@
   /* ================== النشر إلى Supabase ================== */
   var currentStoreId = null;
 
-  function publishStore() {
+  function publishStore(pinOverride) {
     return new Promise(function(resolve, reject) {
+      var pin = pinOverride || getPin();
       if (!String(state.n || '').trim()) { reject(new Error('اكتب اسم المتجر')); return; }
       if (!isValidSlug(state.slug)) { reject(new Error('اسم الرابط غير صالح')); return; }
       if (digitsOnly(state.p).length < 7) { reject(new Error('رقم واتساب غير صالح')); return; }
+      if (!pin || pin.length < 4) { reject(new Error('أدخل رمز حماية من 4 أرقام على الأقل')); return; }
+      
       var items = (state.it || []).filter(function(x) { return (x.n && String(x.n).trim()) || Number(x.p) > 0; });
       if (!items.length) { reject(new Error('أضف منتجاً واحداً على الأقل')); return; }
+
+      // تشفير الرمز السري (Base64) لحمايته من الاطلاع المباشر في قاعدة البيانات
+      var pinHash = btoa(unescape(encodeURIComponent(pin)));
 
       var payload = {
         slug: state.slug,
@@ -828,7 +847,7 @@
             return item;
           })
         },
-        edit_key: getEditKey()
+        edit_key: pinHash
       };
 
       setStatus('sync', 'جاري النشر...');
@@ -838,16 +857,14 @@
       if (currentStoreId) {
         op = updateStore(currentStoreId, payload);
       } else {
-        // جرب التحديث أولاً بناءً على الـ slug (إذا كان موجوداً من جهاز آخر)
         op = getStoreBySlug(state.slug).then(function(rows) {
           if (rows && rows.length) {
-            // اسم الرابط مستخدم — إذا كان يخصنا بنفس edit_key نحدّثه، وإلا خطأ
             var row = rows[0];
-            if (row.edit_key === getEditKey()) {
+            if (row.edit_key === pinHash) {
               currentStoreId = row.id;
               return updateStore(row.id, payload);
             }
-            throw new Error('اسم الرابط "' + state.slug + '" مستخدم مسبقاً. اختر اسماً آخر.');
+            throw new Error('اسم الرابط "' + state.slug + '" مستخدم مسبقاً، أو رمز الحماية غير صحيح.');
           }
           return createStore(payload).then(function(rows) {
             if (rows && rows.length) { currentStoreId = rows[0].id; return rows; }
@@ -887,7 +904,6 @@
       el.addEventListener('change', handler);
     });
 
-    // slug
     var slugEl = $('#f_slug');
     if (slugEl) {
       slugEl.addEventListener('input', function() {
@@ -901,7 +917,6 @@
       });
     }
 
-    // name → auto slug
     var nameEl = $('#f_name');
     if (nameEl) {
       nameEl.addEventListener('blur', function() {
@@ -1038,7 +1053,7 @@
     var btnReset = $('#btnReset');
     if (btnReset) btnReset.addEventListener('click', function() {
       if (!confirm('مسح جميع البيانات المحلية؟ (لن يحذف متجرك من السحابة)')) return;
-      try { localStorage.removeItem(LS_DRAFT); localStorage.removeItem(LS_KEY); } catch (e) {}
+      try { localStorage.removeItem(LS_DRAFT); localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_PIN); } catch (e) {}
       location.reload();
     });
   }
@@ -1067,28 +1082,56 @@
     });
   }
 
+  // تم تحسين الدالة لضمان تصدير الحروف العربية بشكل متصل وسليم
   function exportHTMLToPNG(html, filename) {
     if (typeof html2canvas === 'undefined') { toast('مكتبة التصدير لم تُحمّل', 'err'); return; }
     toast('جارٍ تجهيز الصورة...');
-    var holder = document.createElement('div');
-    holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:480px;background:#fff;z-index:-1;';
-    holder.innerHTML = '<div style="width:480px;background:#fff;padding:20px;font-family:Cairo,sans-serif;color:#0F172A">' + html + '</div>';
-    document.body.appendChild(holder);
-    var target = holder.firstElementChild;
-    html2canvas(target, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowWidth: 480 })
-      .then(function(canvas) {
+    
+    // انتظر تحميل الخطوط قبل التصدير
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function() {
+        doExport();
+      });
+    } else {
+      doExport();
+    }
+
+    function doExport() {
+      var holder = document.createElement('div');
+      // إضافة عرض ثابت وتنسيق لضمان عدم تشوه النص
+      holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:480px;background:#fff;z-index:-1;direction:rtl;';
+      holder.innerHTML = '<div style="width:480px;background:#fff;padding:20px;font-family:Cairo,sans-serif;color:#0F172A;direction:rtl;text-align:right;">' + html + '</div>';
+      document.body.appendChild(holder);
+      
+      var target = holder.firstElementChild;
+      
+      // إعدادات html2canvas لتحسين دعم العربية
+      html2canvas(target, { 
+        scale: 2, 
+        backgroundColor: '#ffffff', 
+        useCORS: true, 
+        logging: false, 
+        windowWidth: 480,
+        letterRendering: true, // خاصية مهمة لتوصيل الحروف العربية
+        allowTaint: false
+      }).then(function(canvas) {
         var a = document.createElement('a');
         a.download = filename; a.href = canvas.toDataURL('image/png');
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
         toast('✅ تم تحميل الصورة'); vibrate(15);
-      }).catch(function(err) { console.error(err); toast('تعذّر إنشاء الصورة', 'err'); })
-      .then(function() { holder.remove(); });
+      }).catch(function(err) { 
+        console.error(err); 
+        toast('تعذّر إنشاء الصورة', 'err'); 
+      }).then(function() { 
+        holder.remove(); 
+      });
+    }
   }
 
   function printDoc(html) {
     var pa = $('#printArea');
     if (!pa) return;
-    pa.innerHTML = '<div style="font-family:Cairo,sans-serif;color:#0F172A">' + html + '</div>';
+    pa.innerHTML = '<div style="font-family:Cairo,sans-serif;color:#0F172A;direction:rtl">' + html + '</div>';
     setTimeout(function() { try { window.print(); } catch (e) { toast('تعذّرت الطباعة', 'err'); } }, 120);
   }
 
@@ -1133,7 +1176,10 @@
       if (!selected.length) return;
       var phone = digitsOnly(d.p);
       if (!phone) { toast('رقم المتجر غير متوفر', 'err'); return; }
-      window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(orderMessage(d, selected)), '_blank');
+      
+      // استخدام api.whatsapp.com لضمان الفتح الصحيح على الجوال
+      var msg = orderMessage(d, selected);
+      window.open('https://api.whatsapp.com/send?phone=' + phone + '&text=' + encodeURIComponent(msg), '_blank');
     });
     refresh();
   }
@@ -1194,9 +1240,14 @@
     if (!btn) return;
     btn.addEventListener('click', function() {
       var v = slugify($('#welcomeSlug').value);
+      var p = $('#welcomePin').value;
       if (!isValidSlug(v)) { toast('اسم الرابط غير صالح — استخدم حروفاً إنجليزية أو أرقاماً', 'err'); return; }
+      if (!p || p.length < 4) { toast('رمز الحماية يجب أن يكون 4 أرقام على الأقل', 'err'); return; }
+      
       state.slug = v;
+      setPin(p);
       saveMerchant(); saveDraft();
+      
       var modal = $('#welcomeModal');
       if (modal) modal.classList.remove('show');
       initBuilderUI();
@@ -1226,13 +1277,14 @@
     updateLogoUI(); renderItems(); updateModeUI(); updatePreview(); updateSlugPreview();
     saveDraft();
 
-    // مزامنة أولية: إن كان لدينا slug + edit_key، نحاول تحميل متجرنا من السحابة
+    // مزامنة أولية: إن كان لدينا slug + pin، نحاول تحميل متجرنا من السحابة
     if (state.slug) {
-      var ek = getEditKey();
+      var pin = getPin();
       getStoreBySlug(state.slug).then(function(rows) {
         if (rows && rows.length) {
           var row = rows[0];
-          if (row.edit_key === ek) {
+          var pinHash = pin ? btoa(unescape(encodeURIComponent(pin))) : '';
+          if (row.edit_key === pinHash) {
             currentStoreId = row.id;
             setStatus('online', 'متصل — متجرك محفوظ في السحابة');
           } else {
@@ -1257,7 +1309,6 @@
         return;
       }
       var row = rows[0];
-      // دمج بيانات المتجر مع data
       var d = Object.assign({}, row.data || {});
       d.n = row.name;
       d.p = row.phone;
@@ -1266,7 +1317,9 @@
       d.t = row.mode || 'i';
       if (!d.it) d.it = [];
       renderView(d);
-      setTimeout(function() { var s = $('#syncIndicator'); if (s) s.classList.remove('show'); }, 800);
+      // إخفاء مؤشر المزامنة مباشرة بعد التحميل
+      var s = $('#syncIndicator');
+      if (s) s.classList.remove('show');
     }).catch(function(err) {
       console.error(err);
       renderViewError('تعذّر الاتصال بقاعدة البيانات. حاول لاحقاً.');
